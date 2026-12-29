@@ -8,8 +8,11 @@ import Login from "@/pages/Login";
 import Barbers from "@/pages/Barbers";
 import BarberDetail from "@/pages/BarberDetail";
 import MyBookings from "@/pages/MyBookings";
+import BookingSuccess from "@/pages/BookingSuccess";
 import ShopOnboarding from "@/pages/ShopOnboarding";
 import ShopBookings from "@/pages/ShopBookings";
+import ShopEarnings from "@/pages/ShopEarnings";
+import AdminPayouts from "@/pages/AdminPayouts";
 
 const queryClient = new QueryClient();
 
@@ -52,8 +55,11 @@ export default function App() {
         <Route path="/barbers" element={<Barbers />} />
         <Route path="/barbers/:id" element={<BarberDetail />} />
         <Route path="/bookings" element={<MyBookings />} />
+        <Route path="/bookings/success" element={<BookingSuccess />} />
         <Route path="/shop" element={<ShopOnboarding />} />
         <Route path="/shop/bookings" element={<ShopBookings />} />
+        <Route path="/shop/earnings" element={<ShopEarnings />} />
+        <Route path="/admin/payouts" element={<AdminPayouts />} />
         <Route path="*" element={<NotFound />} />
       </Routes>
       <Toaster />

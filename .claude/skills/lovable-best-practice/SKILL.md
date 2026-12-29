@@ -93,6 +93,7 @@ The **hard rules** apply identically in both modes — only the verification mec
 - The M0 prompt explicitly says: *do NOT create `barbers`/`bookings`/`profiles` tables; only use `auth.users`; capture the role in auth user metadata.*
 - Reviewing a Lovable diff, watch for `supabase.from(...)`, new `.sql` migrations, or "create table" prompts → **block them** in M0: 「M0 只用 auth metadata 存 role，資料表等 M1.1 用 migration 建。」
 - The one exception is **your** Step 9 `profiles` migration — that's intentional and trigger-driven, not a Lovable table.
+- **Expected carryover (NOT a bug):** because `profiles` only exists from M0 Step 9 onward while the app's auth/routing is built at M0 Step 1, **the M0 app reads role from `user_metadata.role`** — that's correct for M0's own timeline (there's no `profiles` table to read for most of M0). **M1.1 is where the app switches to reading `profiles.role`** ([[m1.1-seller-setup]] Step 1, item 3 — the first edit of that milestone). Don't try to make M0 itself read `profiles.role`; leaving it on `user_metadata` in M0 and switching in M1.1 is the intended path, not a divergence to fix in M0.
 
 ---
 
@@ -102,7 +103,7 @@ The **hard rules** apply identically in both modes — only the verification mec
 >
 > **The rule (6b — PascalCase):** React component files are `PascalCase.tsx` (`BookingDialog.tsx`, `BarberCard.tsx`) — not `booking-dialog.tsx`, not `bookingDialog.tsx`.
 
-**Why (6a):** Once a secret hits the GitHub repo it's in git history forever — even after deletion, every clone has it, and GitHub's secret scanner indexes it instantly. The service-role key bypasses all RLS; a leaked Stripe live key can move real money. A public course repo makes any leak immediate. (App-runtime keys belong in **Vercel env**, the GitHub PAT in **AWS Secrets Manager** — never in code; see [[supabase-best-practice]], [[aws-secrets-best-practice]].)
+**Why (6a):** Once a secret hits the GitHub repo it's in git history forever — even after deletion, every clone has it, and GitHub's secret scanner indexes it instantly. The service-role key bypasses all RLS; a leaked Stripe live key can move real money. A public course repo makes any leak immediate. (App-runtime keys belong in **Vercel env**, dev keys in **AWS Secrets Manager**, and GitHub access is the **GitHub connector** (no token at all) — never in code; see [[supabase-best-practice]], [[aws-secrets-best-practice]].)
 **Why (6b):** Lovable's default naming is inconsistent (kebab/camel/Pascal, sometimes mixed in one project). Once the project grows past M1, hunting for `<BookingDialog />` among three casings is a real tax. Pick PascalCase and tell Lovable to enforce it.
 
 **How to apply:**
@@ -152,4 +153,4 @@ Lovable two-way-syncs with GitHub once connected (M0 Step 3). If a later generat
 
 - [[m0-landing-page]] — the M0 build (the verbatim prompt + the 10 steps these rules support).
 - [[supabase-best-practice]] — auth-metadata-only in M0 (Rule 5), where the service-role key goes (Rule 6a), and the migration-driven `profiles`/data tables.
-- [[aws-secrets-best-practice]] — where the GitHub PAT lives (not in commits) and the app-runtime-keys-in-Vercel split.
+- [[aws-secrets-best-practice]] — where dev secrets live (not in commits), GitHub access via the connector, and the app-runtime-keys-in-Vercel split.

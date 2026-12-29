@@ -4,8 +4,8 @@
 export type Role = "customer" | "shop" | "admin";
 
 // Where to send a user after auth, branched on their profiles.role.
-// M1.1 only routes shop vs customer — there is deliberately NO admin branch here
-// (no admin can log in yet; the admin branch + /admin/payouts arrive in M2.1/M2.2).
 export function roleHome(role: string | null | undefined): string {
-  return role === "shop" ? "/shop" : "/barbers";
+  if (role === "shop") return "/shop";
+  if (role === "admin") return "/admin/payouts";
+  return "/barbers";
 }

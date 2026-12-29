@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 // Public chrome for the buyer-facing pages (/barbers, /barbers/:id, /bookings).
 // Browsing is public; signing in is only required to Book. The header adapts to
 // whether someone is signed in — no auth guard here.
-export function SiteHeader({ active }: { active?: "browse" | "bookings" }) {
+export function SiteHeader({ active }: { active?: "browse" | "bookings" | "payouts" }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { user, profile, loading } = useProfile();
@@ -43,6 +43,11 @@ export function SiteHeader({ active }: { active?: "browse" | "bookings" }) {
           {!loading && user && profile?.role === "shop" && (
             <Link to="/shop" className={linkCls(false)}>
               店家後台 / Shop
+            </Link>
+          )}
+          {!loading && user && profile?.role === "admin" && (
+            <Link to="/admin/payouts" className={linkCls(active === "payouts")}>
+              撥款 / Payouts
             </Link>
           )}
           {!loading && user ? (

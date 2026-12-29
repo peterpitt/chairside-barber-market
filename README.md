@@ -105,8 +105,26 @@ VITE_SUPABASE_URL=...
 VITE_SUPABASE_PUBLISHABLE_KEY=...
 ```
 
+Server-only (Vercel project settings; never commit them or add a `VITE_` prefix):
+
+```
+SUPABASE_SECRET_KEY=...      # service-role key, used by /api/*
+STRIPE_SECRET_KEY=...        # sk_test_... in the sandbox
+STRIPE_WEBHOOK_SECRET=...    # signing secret of the /api/stripe/webhook endpoint
+OPENAI_API_KEY=...           # AI autofill on /shop
+OPENAI_MODEL=gpt-4o-mini     # must support images and structured outputs
+```
+
+## Server routes
+
+- `POST /api/bookings/checkout` creates a Stripe Checkout Session for the caller's own unpaid booking.
+- `POST /api/stripe/webhook` is the only place a booking becomes `paid`.
+- `POST /api/ai/autofill` returns an AI draft for a barber the caller's shop owns.
+
+This project does not use AWS. See [docs/leaving-aws.md](docs/leaving-aws.md).
+
 ## Deploy on Vercel
 
-This is a static SPA. Vercel auto-detects the Vite preset (build `vite build`,
-output `dist/`). `vercel.json` rewrites all paths to `/index.html` so client-side
+This is a static SPA plus the functions in `api/`. Vercel auto-detects the Vite preset (build `vite build`,
+output `dist/`). `vercel.json` rewrites every path except `/api/*` to `/index.html` so client-side
 deep links such as `/login` and `/barbers` resolve instead of 404-ing.

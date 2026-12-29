@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils";
 const NAV = [
   { to: "/shop", label: "開店設定 / Setup" },
   { to: "/shop/bookings", label: "服務與排班 / Schedule" },
+  { to: "/shop/earnings", label: "收入 / Earnings" },
 ] as const;
 
 type ShopLayoutProps = {

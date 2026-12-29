@@ -22,6 +22,7 @@ import {
 import { money } from "@/lib/money";
 import { categoryLabel } from "@/lib/categories";
 import { errMessage } from "@/lib/errors";
+import { createCheckoutUrl } from "@/lib/checkout";
 import { cn } from "@/lib/utils";
 import type { Tables } from "@/integrations/supabase/types";
 
@@ -45,9 +46,8 @@ const dayLabel = (iso: string) => format(new Date(iso), "EEE, MMM d");
 const timeLabel = (iso: string) => format(new Date(iso), "HH:mm");
 
 // The signature M1.2 interaction: pick service → date → start slot inside a modal,
-// see the price + the full N-slot span, confirm → create_booking RPC → stay on the
-// page. No payment (that's M2.1 — it will reuse this exact create_booking call and
-// then open Stripe Checkout). The customer never leaves /barbers/[id].
+// see the price + the full N-slot span, confirm → create_booking RPC (pending_payment)
+// → Stripe Checkout. Only the Stripe webhook turns the booking into `paid`.
 export function BookingDialog({
   open,
   onOpenChange,
@@ -138,16 +138,22 @@ export function BookingDialog({
       p_service_id: service.id,
       p_start_slot_id: startSlotId,
     });
-    setSubmitting(false);
     if (error || !data) {
+      setSubmitting(false);
       toast.error("預約失敗 / Could not book", { description: errMessage(error) });
       return;
     }
-    toast.success("預約成功！/ You're booked", {
-      description: "可到「我的預約」查看。目前這個里程碑還不收費。",
-    });
-    onOpenChange(false);
-    await onBooked();
+    try {
+      window.location.assign(await createCheckoutUrl(data));
+    } catch (err) {
+      // The slots are already held; the customer can retry the payment from /bookings.
+      setSubmitting(false);
+      toast.error("時段已保留，但無法開啟付款頁 / Slot held, checkout failed", {
+        description: `${errMessage(err)}（可到「我的預約」繼續付款）`,
+      });
+      onOpenChange(false);
+      await onBooked();
+    }
   }
 
   return (
@@ -278,7 +284,7 @@ export function BookingDialog({
             disabled={submitting || !service || !startSlotId}
           >
             {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-            確認預約 / Confirm
+            確認並付款 / Confirm & pay
           </Button>
         </DialogFooter>
       </DialogContent>

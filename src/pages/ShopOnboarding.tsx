@@ -6,6 +6,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 import type { Profile } from "@/hooks/useProfile";
 import { ShopLayout } from "@/components/ShopLayout";
+import { AutofillButton } from "@/components/AutofillButton";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -252,6 +254,10 @@ function MyBarbers({ userId }: { userId: string }) {
 }
 
 function BarberCard({ barber, onChanged }: { barber: Barber; onChanged: () => Promise<void> }) {
+  const [photos, setPhotos] = useState<Photo[]>([]);
+  // Which photos the AI should read this time. Screen-only; unrelated to 精選 / Featured.
+  const [aiIds, setAiIds] = useState<Set<string>>(new Set());
+  const [photosVersion, setPhotosVersion] = useState(0);
   const [name, setName] = useState(barber.name);
   const [intro, setIntro] = useState(barber.intro ?? "");
   const [address, setAddress] = useState(barber.address ?? "");
@@ -315,7 +321,26 @@ function BarberCard({ barber, onChanged }: { barber: Barber; onChanged: () => Pr
         />
       </div>
 
-      <BarberPhotos barberId={barber.id} />
+      <BarberPhotos
+        barberId={barber.id}
+        version={photosVersion}
+        photos={photos}
+        onPhotos={setPhotos}
+        aiIds={aiIds}
+        onAiIds={setAiIds}
+      />
+
+      <AutofillButton
+        barberId={barber.id}
+        photos={photos}
+        selectedIds={photos.filter((p) => aiIds.has(p.id)).map((p) => p.id)}
+        photoUrl={photoUrl}
+        onApplied={async (newIntro) => {
+          setIntro(newIntro);
+          setPhotosVersion((v) => v + 1);
+          await onChanged();
+        }}
+      />
 
       <div className="mt-4 flex items-center gap-2">
         <Button
@@ -343,8 +368,24 @@ function BarberCard({ barber, onChanged }: { barber: Barber; onChanged: () => Pr
 
 /* ─────────────────────────── C. Sample photos ────────────────────────────── */
 
-function BarberPhotos({ barberId }: { barberId: string }) {
-  const [photos, setPhotos] = useState<Photo[]>([]);
+const photoUrl = (path: string) => supabase.storage.from(BUCKET).getPublicUrl(path).data.publicUrl;
+
+function BarberPhotos({
+  barberId,
+  version,
+  photos,
+  onPhotos,
+  aiIds,
+  onAiIds,
+}: {
+  barberId: string;
+  /** Bumped by the parent to reload after the AI draft is applied. */
+  version: number;
+  photos: Photo[];
+  onPhotos: (photos: Photo[]) => void;
+  aiIds: Set<string>;
+  onAiIds: (ids: Set<string>) => void;
+}) {
   const [uploading, setUploading] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -357,17 +398,21 @@ function BarberPhotos({ barberId }: { barberId: string }) {
       .order("created_at", { ascending: true });
     if (error)
       toast.error("讀取作品照失敗 / Could not load photos", { description: error.message });
-    setPhotos(data ?? []);
-  }, [barberId]);
+    onPhotos(data ?? []);
+  }, [barberId, onPhotos]);
 
   useEffect(() => {
     void load();
-  }, [load]);
+  }, [load, version]);
 
-  const publicUrl = useCallback(
-    (path: string) => supabase.storage.from(BUCKET).getPublicUrl(path).data.publicUrl,
-    [],
-  );
+  const allForAi = photos.length > 0 && photos.every((p) => aiIds.has(p.id));
+
+  function toggleAi(id: string, on: boolean) {
+    const next = new Set(aiIds);
+    if (on) next.add(id);
+    else next.delete(id);
+    onAiIds(next);
+  }
 
   async function onFiles(files: FileList | null) {
     if (!files || files.length === 0) return;
@@ -444,20 +489,31 @@ function BarberPhotos({ barberId }: { barberId: string }) {
           className="hidden"
           onChange={(e) => onFiles(e.target.files)}
         />
-        <Button
-          variant="pillOutline"
-          size="sm"
-          className="px-4"
-          onClick={() => fileRef.current?.click()}
-          disabled={uploading}
-        >
-          {uploading ? (
-            <Loader2 className="h-4 w-4 animate-spin" />
-          ) : (
-            <Upload className="h-4 w-4" />
+        <div className="flex gap-2">
+          {photos.length > 0 && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => onAiIds(allForAi ? new Set() : new Set(photos.map((p) => p.id)))}
+            >
+              {allForAi ? "取消全選 / Clear" : "全部選取 / Select all"}
+            </Button>
           )}
-          上傳 / Upload
-        </Button>
+          <Button
+            variant="pillOutline"
+            size="sm"
+            className="px-4"
+            onClick={() => fileRef.current?.click()}
+            disabled={uploading}
+          >
+            {uploading ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Upload className="h-4 w-4" />
+            )}
+            上傳 / Upload
+          </Button>
+        </div>
       </div>
       {photos.length === 0 ? (
         <p className="mt-2 text-xs text-muted-foreground">
@@ -468,7 +524,7 @@ function BarberPhotos({ barberId }: { barberId: string }) {
           {photos.map((p) => (
             <div key={p.id} className="group relative overflow-hidden rounded-lg border bg-card">
               <img
-                src={publicUrl(p.storage_path)}
+                src={photoUrl(p.storage_path)}
                 alt={p.caption ?? "作品照"}
                 className="aspect-square w-full object-cover"
               />
@@ -477,7 +533,8 @@ function BarberPhotos({ barberId }: { barberId: string }) {
                   精選
                 </span>
               )}
-              <div className="absolute inset-x-0 bottom-0 flex justify-between gap-1 bg-card/85 p-1 opacity-0 backdrop-blur transition-opacity group-hover:opacity-100">
+              {/* Always visible: hover-only controls cannot be reached on a phone. */}
+              <div className="flex items-center justify-between gap-1 p-1">
                 <button
                   type="button"
                   title="精選 / Featured"
@@ -488,6 +545,14 @@ function BarberPhotos({ barberId }: { barberId: string }) {
                     className={`h-4 w-4 ${p.is_featured ? "fill-gold text-gold" : "text-muted-foreground"}`}
                   />
                 </button>
+                <label className="flex cursor-pointer items-center gap-1 text-xs">
+                  <Checkbox
+                    aria-label="讓 AI 看這張照片"
+                    checked={aiIds.has(p.id)}
+                    onCheckedChange={(v) => toggleAi(p.id, v === true)}
+                  />
+                  AI
+                </label>
                 <button
                   type="button"
                   title="刪除 / Delete"

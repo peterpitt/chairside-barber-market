@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { format } from "date-fns";
-import { Loader2, CalendarX, Scissors } from "lucide-react";
+import { Loader2, CalendarX, CreditCard, Scissors } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { SiteHeader } from "@/components/SiteHeader";
 import { Button } from "@/components/ui/button";
@@ -11,13 +11,14 @@ import { useProfile } from "@/hooks/useProfile";
 import { money } from "@/lib/money";
 import { categoryLabel } from "@/lib/categories";
 import { errMessage } from "@/lib/errors";
+import { createCheckoutUrl } from "@/lib/checkout";
 import { cn } from "@/lib/utils";
 import type { Tables } from "@/integrations/supabase/types";
 
 type BookingRow = Tables<"bookings_with_start">;
 type ServiceInfo = { name: string; category: string; barberName: string };
 
-const PENDING = { label: "已預約 / Reserved", cls: "bg-accent/60 text-accent-foreground" };
+const PENDING = { label: "待付款 / Awaiting payment", cls: "bg-accent/60 text-accent-foreground" };
 const STATUS: Record<string, { label: string; cls: string }> = {
   pending_payment: PENDING,
   paid: { label: "已付款 / Paid", cls: "bg-cream text-foreground" },
@@ -34,13 +35,20 @@ export default function MyBookings() {
   const [currency, setCurrency] = useState("twd");
   const [loading, setLoading] = useState(true);
   const [cancelling, setCancelling] = useState<string | null>(null);
+  const [paying, setPaying] = useState<string | null>(null);
 
+  const userId = user?.id;
   const load = useCallback(async () => {
+    if (!userId) return;
     setLoading(true);
     const [bookingsRes, settingsRes] = await Promise.all([
-      // RLS scopes this to the signed-in customer's own rows. Start time is the
-      // DERIVED MIN(starts_at) over the booking's slots (bookings has no start_slot_id).
-      supabase.from("bookings_with_start").select("*").order("created_at", { ascending: false }),
+      // Filtered by customer_id because RLS also lets a shop see its customers' bookings and
+      // an admin see all of them. Start time is the DERIVED MIN(starts_at) over the slots.
+      supabase
+        .from("bookings_with_start")
+        .select("*")
+        .eq("customer_id", userId)
+        .order("created_at", { ascending: false }),
       supabase.from("platform_settings").select("currency").limit(1).maybeSingle(),
     ]);
 
@@ -74,7 +82,7 @@ export default function MyBookings() {
       setSvcMap(new Map());
     }
     setLoading(false);
-  }, []);
+  }, [userId]);
 
   useEffect(() => {
     if (authLoading) return;
@@ -100,6 +108,16 @@ export default function MyBookings() {
     await load();
   }
 
+  async function pay(id: string) {
+    setPaying(id);
+    try {
+      window.location.assign(await createCheckoutUrl(id));
+    } catch (err) {
+      setPaying(null);
+      toast.error("無法開啟付款頁 / Could not start checkout", { description: errMessage(err) });
+    }
+  }
+
   if (authLoading || !user) return null;
 
   return (
@@ -108,7 +126,7 @@ export default function MyBookings() {
 
       <main className="mx-auto max-w-3xl px-5 py-10 md:px-8">
         <h1 className="font-serif text-4xl md:text-5xl">我的預約 / My bookings</h1>
-        <p className="mt-3 text-muted-foreground">你預約的時段都在這裡。目前這個里程碑還不收費。</p>
+        <p className="mt-3 text-muted-foreground">你預約的時段都在這裡。付款完成後預約才算確認。</p>
 
         {loading ? (
           <div className="flex items-center gap-2 py-20 text-sm text-muted-foreground">
@@ -130,7 +148,9 @@ export default function MyBookings() {
             {rows.map((b) => {
               const info = b.service_id ? svcMap.get(b.service_id) : undefined;
               const status = (b.status && STATUS[b.status]) || PENDING;
-              const active = b.status !== "cancelled";
+              // Only an unpaid booking can be paid or cancelled here. Cancelling a paid one
+              // would need a refund, which this version does not do.
+              const pending = b.status === "pending_payment";
               return (
                 <li
                   key={b.id ?? Math.random()}
@@ -155,7 +175,23 @@ export default function MyBookings() {
                     >
                       {status.label}
                     </span>
-                    {active && (
+                    {pending && (
+                      <Button
+                        variant="pill"
+                        size="sm"
+                        className="px-4"
+                        onClick={() => b.id && pay(b.id)}
+                        disabled={paying !== null}
+                      >
+                        {paying === b.id ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <CreditCard className="h-4 w-4" />
+                        )}
+                        繼續付款 / Pay now
+                      </Button>
+                    )}
+                    {pending && (
                       <Button
                         variant="ghost"
                         size="sm"
