@@ -89,6 +89,9 @@ async function callWebhook(object: Record<string, unknown>, { badSignature = fal
   await webhook(req as never, res as never);
   return res;
 }
+const slotAt = (ms: number) => [
+  { bookable_slots: { starts_at: new Date(Date.now() + ms).toISOString() } },
+];
 const paid = {
   id: "cs_1",
   payment_status: "paid",
@@ -106,6 +109,7 @@ beforeEach(() => {
       status: "pending_payment",
       price: 300,
       services: { name: "剪髮", barber_id: "x", barbers: { name: "Alex" } },
+      booking_slots: slotAt(3_600_000),
     },
     userId: "cust-1",
     dbError: null,
@@ -123,12 +127,16 @@ describe("checkout", () => {
     expect(args.success_url).toContain("https://app.test/bookings/success?booking_id=b1");
     expect(toStripeAmount(300, "JPY")).toBe(300);
   });
-  it("refuses signed-out callers, other people's bookings and paid bookings", async () => {
+  it("refuses signed-out callers, other people's bookings, paid, unpriced and past bookings", async () => {
     expect((await callCheckout({ booking_id: "b1" }, "")).code).toBe(401);
     state.userId = "someone-else";
     expect((await callCheckout({ booking_id: "b1" })).code).toBe(404);
     state.userId = "cust-1";
     state.booking!["status"] = "paid";
+    expect((await callCheckout({ booking_id: "b1" })).code).toBe(409);
+    Object.assign(state.booking!, { status: "pending_payment", price: 0 });
+    expect((await callCheckout({ booking_id: "b1" })).code).toBe(409);
+    Object.assign(state.booking!, { price: 300, booking_slots: slotAt(-3_600_000) });
     expect((await callCheckout({ booking_id: "b1" })).code).toBe(409);
     expect(state.sessionArgs).toBeNull();
   });

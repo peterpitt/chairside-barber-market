@@ -151,6 +151,7 @@ export default function MyBookings() {
               // Only an unpaid booking can be paid or cancelled here. Cancelling a paid one
               // would need a refund, which this version does not do.
               const pending = b.status === "pending_payment";
+              const upcoming = b.starts_at !== null && new Date(b.starts_at) > new Date();
               return (
                 <li
                   key={b.id ?? Math.random()}
@@ -175,7 +176,7 @@ export default function MyBookings() {
                     >
                       {status.label}
                     </span>
-                    {pending && (
+                    {pending && upcoming && (
                       <Button
                         variant="pill"
                         size="sm"

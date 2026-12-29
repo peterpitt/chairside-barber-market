@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams, Link } from "react-router-dom";
 import { toast } from "sonner";
 import { format } from "date-fns";
@@ -133,6 +133,10 @@ export default function BarberDetail() {
     })();
   }, [id, loadSlots]);
 
+  // Booking means paying online, so a service without a price cannot be booked here.
+  // Memoized because BookingDialog resets its form whenever this array changes.
+  const payableServices = useMemo(() => services.filter((s) => s.price > 0), [services]);
+
   function onBookClick() {
     if (authLoading) return;
     if (!user) {
@@ -175,7 +179,7 @@ export default function BarberDetail() {
     dateCounts.set(k, (dateCounts.get(k) ?? 0) + 1);
   }
   const upcomingDates = [...dateCounts.keys()].sort().slice(0, 5);
-  const canBook = services.length > 0 && freeSlots.length > 0;
+  const canBook = payableServices.length > 0 && freeSlots.length > 0;
 
   return (
     <div className="min-h-screen bg-background">
@@ -275,7 +279,9 @@ export default function BarberDetail() {
                       <span className="text-sm text-muted-foreground">
                         · {s.required_slots * slotMinutes} 分鐘
                       </span>
-                      <span className="ml-auto font-medium">{money(s.price, currency)}</span>
+                      <span className="ml-auto font-medium">
+                        {s.price > 0 ? money(s.price, currency) : "價格請洽店家 / Ask the shop"}
+                      </span>
                     </div>
                   ))}
                 </div>
@@ -314,7 +320,7 @@ export default function BarberDetail() {
               </>
             ) : (
               <p className="text-sm text-muted-foreground">
-                {services.length === 0
+                {payableServices.length === 0
                   ? "還沒有服務可預約。"
                   : "目前沒有可預約的時段，請稍後再看。"}
               </p>
@@ -327,7 +333,7 @@ export default function BarberDetail() {
         open={dialogOpen}
         onOpenChange={setDialogOpen}
         barberName={barber.name}
-        services={services}
+        services={payableServices}
         freeSlots={freeSlots}
         slotMinutes={slotMinutes}
         currency={currency}

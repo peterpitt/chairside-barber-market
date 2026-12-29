@@ -9,6 +9,7 @@ type BookingForCheckout = {
   status: string;
   price: number;
   services: { name: string; barber_id: string; barbers: { name: string } | null } | null;
+  booking_slots: { bookable_slots: { starts_at: string } | null }[];
 };
 
 // POST /api/bookings/checkout  { booking_id }  + Authorization: Bearer <supabase access token>
@@ -33,7 +34,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     // The price is the SNAPSHOT stored on the booking — never a value from the client.
     const { data, error } = await supabaseAdmin
       .from("bookings")
-      .select("id, customer_id, status, price, services(name, barber_id, barbers(name))")
+      .select(
+        "id, customer_id, status, price, services(name, barber_id, barbers(name)), booking_slots(bookable_slots(starts_at))",
+      )
       .eq("id", bookingId)
       .maybeSingle();
     if (error) throw error;
@@ -42,8 +45,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (!booking || booking.customer_id !== auth.user.id) {
       return res.status(404).json({ error: "找不到這筆預約 / Booking not found" });
     }
-    if (booking.status !== "pending_payment" || !booking.services) {
+    if (booking.status !== "pending_payment" || !booking.services || booking.price <= 0) {
       return res.status(409).json({ error: "這筆預約目前不能付款 / Booking is not payable" });
+    }
+
+    const starts = booking.booking_slots.map((s) => Date.parse(s.bookable_slots?.starts_at ?? ""));
+    if (starts.length === 0 || !(Math.min(...starts) > Date.now())) {
+      return res
+        .status(409)
+        .json({ error: "預約時間已過，請重新預約 / This time has passed, please book again" });
     }
 
     const { data: settings, error: settingsError } = await supabaseAdmin

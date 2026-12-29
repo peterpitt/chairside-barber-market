@@ -161,8 +161,8 @@ function ServicesEditor({ barberId, currency }: { barberId: string; currency: st
       toast.error("服務名稱必填 / Service name is required");
       return;
     }
-    if (!Number.isInteger(p) || p < 0) {
-      toast.error("價格須為 ≥ 0 的整數 / Price must be a whole number");
+    if (!Number.isInteger(p) || p < 1) {
+      toast.error("價格須為 ≥ 1 的整數，客人才能線上付款 / Price must be 1 or more");
       return;
     }
     if (!Number.isInteger(rs) || rs < 1) {
@@ -304,7 +304,11 @@ function ServiceRow({
       <span className="rounded-full bg-secondary px-2.5 py-0.5 text-xs text-secondary-foreground">
         {cat}
       </span>
-      <span className="text-muted-foreground">{money(service.price, currency)}</span>
+      <span className={service.price > 0 ? "text-muted-foreground" : "text-destructive"}>
+        {service.price > 0
+          ? money(service.price, currency)
+          : "未定價，客人無法線上預約 / No price, not bookable"}
+      </span>
       <span className="text-muted-foreground">· {service.required_slots} 段</span>
       <Button
         variant="ghost"
